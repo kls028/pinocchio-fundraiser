@@ -1,3 +1,18 @@
+use pinocchio::{
+    account_info::AccountInfo,
+    cpi::{invoke, invoke_signed},
+    error::ProgramError,
+    instruction::{AccountMeta, Instruction},
+    pubkey::Pubkey,
+    sysvars::{clock::Clock, rent::Rent},
+    ProgramResult,
+};
+use pinocchio_system::instructions::CreateAccount;
+use crate::{
+    state::{Fundraiser, Contributor},
+    constants::{MAX_CONTRIBUTION_PERCENTAGE, PERCENTAGE_SCALER, SECONDS_TO_DAYS},
+};
+
 pub fn process_contribute(
     program_id: &pinocchio::pubkey::Pubkey,
     accounts: &[AccountInfo],
@@ -97,14 +112,14 @@ pub fn process_contribute(
     }
 
     let current_time = Clock::get()?.unix_timestamp;
-    let elapsed_days = ((current_time - fundraiser_data.time_started())) / SECONDS_TO_DAYS as u8;
+    let elapsed_days = ((current_time - fundraiser_data.time_started()) / SECONDS_TO_DAYS) as u8;
 
     if elapsed_days > fundraiser_data.duration() {
         return Err(ProgramError::Custom(6));
     }
 
     let mut transfer_data = Vec::with_capacity(9);
-    transfer_data.push(3);
+    transfer_data.push(3); //SPL transfer
     transfer_data.extend_from_slice(&amount.to_le_bytes());
 
     let transfer_ix = Instruction {
