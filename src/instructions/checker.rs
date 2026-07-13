@@ -86,7 +86,7 @@ pub fn process_check_contributions(
     let vault_amount = u64::from_le_bytes(vault_data[64..72].try_into().unwrap());
 
     if vault_amount < fundraiser_data.amount_to_raise() {
-        return Err(ProgramError::Custom(0));
+        return Err(FundraiserError::TargetNotMet.into());
     }
 
     let mut transfer_data = Vec::with_capacity(9);

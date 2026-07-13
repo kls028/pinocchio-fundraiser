@@ -70,7 +70,7 @@ pub fn process_refund(
     let elapsed_days = ((current_time - fundraiser_data.time_started())/ SECONDS_TO_DAYS) as u8;
 
     if elapsed_days <= fundraiser_data.duration() {
-        return Err(ProgramError:Custom(5));
+        return Err(FundraiserError::FundraiserNotEnded.into());
     }
 
     let vault_data = unsafe { vault.borrow_data_unchecked()};
@@ -81,7 +81,7 @@ pub fn process_refund(
     let vault_amount = u64::from_le_bytes(vault_data[64..72].try_into().unwrap());
 
     if vault_amount >= fundraiser_data.amount_to_raise() {
-        return Err(ProgramError::Custom(1));
+        return Err(FundraiserError::TargetMet.into());
     }
 
     let mut transfer_data = Vec::with_capacity(9);

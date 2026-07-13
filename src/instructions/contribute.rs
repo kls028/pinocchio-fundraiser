@@ -99,23 +99,23 @@ pub fn process_contribute(
     let min_required = 10_u64.pow(decimals as u32);
 
     if amount <= min_required {
-        return Err(ProgramError::Custom(3));
+        return Err(FundraiserError::ContributionTooSmall.into());
     }
 
     let max_contribution = (fundraiser_data.amount_to_raise() * MAX_CONTRIBUTION_PERCENTAGE) / PERCENTAGE_SCALER;
     if amount > max_contribution {
-        return Err(ProgramError::Custom(2));
+        return Err(FundraiserError::ContributionTooBig.into());
     }
 
     if current_contributed + amount > max_contribution {
-        return Err(ProgramError::Custom(4));
+        return Err(FundraiserError::MaximumContributionsReached.into());
     }
 
     let current_time = Clock::get()?.unix_timestamp;
     let elapsed_days = ((current_time - fundraiser_data.time_started()) / SECONDS_TO_DAYS) as u8;
 
     if elapsed_days > fundraiser_data.duration() {
-        return Err(ProgramError::Custom(6));
+        return Err(FundraiserError::FundraiserEnded.into());
     }
 
     let mut transfer_data = Vec::with_capacity(9);

@@ -46,7 +46,7 @@ pub fn process_initialize(
 
     // Check if the amount to raise meets the minimum amount required
     if amount <= min_required {
-        return Err(ProgramError::Custom(1));
+        return Err(FundraiserError::TargetMet.into());
     }
 
     //calculate fundraiser's PDA and bump
