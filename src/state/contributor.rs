@@ -1,7 +1,7 @@
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct Contributor {
-    pub amount: [u8,8]
+    pub amount: [u8;8]
 }
 
 impl Contributor {

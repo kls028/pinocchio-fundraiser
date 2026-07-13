@@ -1,10 +1,10 @@
-use pinocchio::Address;
+use pinocchio::pubkey::Pubkey;
 
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct Fundraiser{
-    pub maker: Address,
-    pub mint_to_raise: Address,
+    pub maker: [u8; 32],
+    pub mint_to_raise: [u8; 32],
     pub amount_to_raise: [u8; 8],
     pub current_amount: [u8; 8],
     pub time_started: [u8; 8],
@@ -23,19 +23,19 @@ impl Fundraiser{
         unsafe { &mut *(data.as_mut_ptr() as *mut Self )}
     }
 
-    pub fn maker(&self) -> pinocchio::Address {
-        pinocchio::Address::from(self.maker)
+    pub fn maker(&self) -> Pubkey {
+        Pubkey::from(self.maker)
     }
 
-    pub fn set_maker(&mut self, maker: &pinocchio::Address) {
+    pub fn set_maker(&mut self, maker: &Pubkey) {
         self.maker.copy_from_slice(maker.as_ref());
     }
 
-    pub fn mint_to_raise(&self) -> pinocchio::Address{
-        pinocchio::Address::from(self.mint_to_raise)
+    pub fn mint_to_raise(&self) -> Pubkey{
+        Pubkey::from(self.mint_to_raise)
     }
 
-    pub fn set_mint_to_raise(&mut self, mint_to_raise: &pinocchio::Address) {
+    pub fn set_mint_to_raise(&mut self, mint_to_raise: &Pubkey) {
         self.mint_to_raise.copy_from_slice(mint_to_raise.as_ref());
     }
 
