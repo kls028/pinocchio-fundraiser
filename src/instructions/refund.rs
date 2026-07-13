@@ -147,7 +147,6 @@ pub fn process_refund(
             vault,
             contributor_ata,
             fundraiser,
-            token_program,
         ],
         &fundraiser_signers,
     )?;
