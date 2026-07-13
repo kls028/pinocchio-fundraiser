@@ -1,6 +1,19 @@
 [package]
-name = "pinocchio-fundraiser"
+name = "pinocchio_fundraiser"
 version = "0.1.0"
-edition = "2024"
+edition = "2021"
+
+[lib]
+crate-type = ["cdylib","lib"]
 
 [dependencies]
+pinocchio = "=0.5.0"
+pinocchio-system = "=0.1.3"
+pinocchio-pubkey = "=0.2.4"
+
+[dev-dependencies]
+solana-program-test = "1.18.0"
+solana-sdk = "1.18.0"
+spl-token = { version = "4.0.0", features = ["no-entrypoint"] }
+spl-associated-token-account = { version = "2.3.0", features = ["no-entrypoint"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }

@@ -1,14 +1,19 @@
 use pinocchio::{
     account_info::AccountInfo,
-    error::ProgramError,
-    ProgramResult,
-    cpi::invoke_signed,
-    instruction::{AccountMeta, Instruction},
-    pubkey::Pubkey,
-    sysvars::rent::Rent,
+    entrypoint::ProgramResult,
+    instruction::{AccountMeta, Instruction, Seed, Signer},
+    program::invoke,
+    program_error::ProgramError,
+    pubkey::find_program_address,
+    sysvars::{clock::Clock, rent::Rent, Sysvar},
 };
 use pinocchio_system::instructions::CreateAccount;
-use crate::state::Fundraiser;
+
+use crate::{
+    constants::MIN_AMOUNT_TO_RAISE,
+    error::FundraiserError,
+    state::Fundraiser,
+};
 
 pub fn process_initialize(
     program_id: &pinocchio::pubkey::Pubkey,
@@ -27,14 +32,14 @@ pub fn process_initialize(
         associated_token_program
     ] = accounts else {
         return Err(ProgramError::NotEnoughAccountKeys);
-    }
+    };
 
     // is maker a Signer account?
     if !maker.is_signer(){
         return Err(ProgramError::MissingRequiredSignature);
     }
 
-
+    // Legacy SPL Token Mint has 82 bytes; decimals is stored at offset 44.
     if mint_to_raise.data_len() <82 {
         return Err(ProgramError::InvalidAccountData);
     }
@@ -42,15 +47,20 @@ pub fn process_initialize(
     //get decimals field from Mint struct
     let decimals = unsafe { *mint_to_raise.borrow_data_unchecked().as_ptr().add(44)};
 
-    let min_required = 3_u64.pow(decimals as u32);
+    let token_unit = 10_u64
+        .checked_pow(decimals as u32)
+        .ok_or(ProgramError::InvalidArgument)?;
+    let min_required = MIN_AMOUNT_TO_RAISE
+        .checked_mul(token_unit)
+        .ok_or(ProgramError::InvalidArgument)?;
 
     // Check if the amount to raise meets the minimum amount required
-    if amount <= min_required {
-        return Err(FundraiserError::TargetMet.into());
+    if amount < min_required {
+        return Err(FundraiserError::InvalidAmount.into());
     }
 
     //calculate fundraiser's PDA and bump
-    let (pda_address, bump) = pinocchio::pubkey::Pubkey::find_program_address(
+    let (pda_address, bump) = find_program_address(
         &[b"fundraiser", maker.key().as_ref()],
         program_id,
     );
@@ -59,66 +69,57 @@ pub fn process_initialize(
         return Err(ProgramError::InvalidArgument);
     }
 
-    let bump_slice = &[bump];
-    let signer_seeds: &[&[u8]] = &[
-        b"fundraiser".as_ref(),
-        maker.key().as_ref(),
-        bump_slice,
-    ];
-
     //how many lamports do we need for account to be rentexempt?
     let rent = Rent::get()?;
     let space = Fundraiser::LEN as u64;
     let lamports = rent.minimum_balance(space as usize);
 
+    let bump_seed = [bump];
+    let fundraiser_seed_values = [
+        Seed::from(b"fundraiser"),
+        Seed::from(maker.key().as_ref()),
+        Seed::from(&bump_seed),
+    ];
+    let fundraiser_signers = [Signer::from(&fundraiser_seed_values)];
+
     // call CPI for fundraiser account
-    let create_account_ix = CreateAccount {
-        from: maker.key(),
-        to: fundraiser.key(),
+    CreateAccount {
+        from: maker,
+        to: fundraiser,
         lamports,
         space,
         owner: program_id,
-    }.instruction();
-
-    invoke_signed(
-        &create_account_ix,
-        &[
-            maker.clone(),
-            fundraiser.clone(),
-            system_program.clone(),
-        ],
-        &[signer_seeds],
-    )?;
+    }.invoke_signed(&fundraiser_signers)?;
 
     // call CPI for ATA vault
+    let create_ata_accounts = [
+        AccountMeta::writable_signer(maker.key()), //payer account - he pays for creating the vault and he is a Signer
+        AccountMeta::writable(vault.key()),//vault address
+        AccountMeta::readonly(fundraiser.key()),// fundraiser is the authority
+        AccountMeta::readonly(mint_to_raise.key()),//token mint
+        AccountMeta::readonly(system_program.key()),
+        AccountMeta::readonly(token_program.key()),
+    ];
     let create_ata_ix = Instruction {
         program_id: associated_token_program.key(),
-        accounts: vec![
-            AccountMeta::new(maker.key(),true), //payer account - he pays for creating the vault and he is a Signer
-            AccountMeta::new(vault.key(),false), //vault address
-            AccountMeta::readonly(fundraiser.key(),false), // fundraiser is the authority
-            AccountMeta::readonly(mint_to_raise.key(), false), //token mint
-            AccountMeta::readonly(system_program.key(),false),
-            AccountMeta::readonly(token_program.key(),false),
-        ],
-        data: vec![],
+        accounts: &create_ata_accounts,
+        data: &[],
     };
 
-    pinocchio::cpi::invoke(
+    invoke(
         &create_ata_ix,
         &[
-            maker.clone(),
-            vault.clone(),
-            fundraiser.clone(),
-            mint_to_raise.clone(),
-            system_program.clone(),
-            token_program.clone(),
-            associated_token_program.clone(),
-        ]
+            maker,
+            vault,
+            fundraiser,
+            mint_to_raise,
+            system_program,
+            token_program,
+        ],
     )?;
 
     //save data to fundraiser structure
-    let current_time = pinocchio::sysvars::clock::Clock::get()?.unix_timestamp;
+    let current_time = Clock::get()?.unix_timestamp;
 
     let fundraiser_data = Fundraiser::from_bytes_mut(
         unsafe { &mut *fundraiser.borrow_mut_data_unchecked() }
